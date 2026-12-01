@@ -16,7 +16,7 @@
 > **激光点云航向铁律（2026-11-25 现场修复）**：laser2d/scan 为激光系角度（frame_id=laser_link，随车旋转），世界角=激光角-机器人朝向角（robot_pos angle 为度）——禁止直接按世界角投影（离开充电点后点云随车旋转错位）。
 > **图像采集协议（质检机器人图像采集协议.docx，2026-10-26 学习固化）**：
 > - START：`START&{sendUnit}&{yyyyMMdd}&{HHmm}&{carType}{wheelsetKind}&{taskId}`（第5段=车型轮对类型）
-> - CHANGE：`CHANGE&GAIN&{gain}`
+> - CHANGE：`CHANGE&GAIN&{gain}&T1`（2026-12-01 用户定稿：尾部追加 &T1）
 > - PHOTO：`PHOTO&{carType}{wheelsetKind}&{原始图像名称}`（第2段=车型轮对类型）
 > - 原始图像名称（11 段）：`T1-{yyyyMMdd}-{carType}{wheelsetKind}-{axleType}{wheelsetNo}-{axleNo}-{posId}-{currentProg}-{currentPart1}-{currentPart2}-{currentPointStr}`
 > - 反馈：采集软件发 `PHOTO&COMPLETE` → Robot_App 回机械臂 `<COMPLETE><T1>!`；结束 `PHOTO&FINISH`

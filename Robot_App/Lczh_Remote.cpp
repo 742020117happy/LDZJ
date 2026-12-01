@@ -237,7 +237,7 @@ void c_Lczh_Remote::Change_GAIN(QString gain)
 		QWriteLocker locker(&c_Variable::g_lock);
 		c_Variable::getInstance().g_Work_DB.currentGain = val;
 	}
-	Send_To_Camera(QString("CHANGE&GAIN&%1").arg(val).remove(QRegExp("\\s")));	// 2026-10-27 用户定稿：所有指令均无空格；WW1 目标地址收敛
+	Send_To_Camera(QString("CHANGE&GAIN&%1&T1").arg(val).remove(QRegExp("\\s")));	// 2026-10-27 用户定稿：所有指令均无空格；WW1 目标地址收敛；2026-12-01 用户定稿：指令尾部追加 &T1
 }
 
 /*************************************************************************************************************************************************
@@ -570,7 +570,7 @@ void c_Lczh_Remote::On_CGXi_Message(QByteArray buffer)
 			m_LastGain = curGain;
 			// 2026-10-27 现场：日志补全——增益调整指令（机械臂 CHANG&GAIN 段）
 			c_Log::Info("SCAN", "Cmd", QString("send CHANGE gain=%1").arg(curGain));
-			Send_To_Camera(QString("CHANGE&GAIN&%1").arg(curGain).remove(QRegExp("\\s")));	// 2026-10-27 用户定稿：所有指令均无空格；WW1 收敛
+			Send_To_Camera(QString("CHANGE&GAIN&%1&T1").arg(curGain).remove(QRegExp("\\s")));	// 2026-10-27 用户定稿：所有指令均无空格；WW1 收敛；2026-12-01 用户定稿：指令尾部追加 &T1
 			// 2026-10-27 现场定稿：增益调整与图像采集指令间间隔 50ms——
 			// **非阻塞延时**（singleShot 延迟 PHOTO 发送，不嵌套事件循环、不阻塞线程）
 			QTimer::singleShot(50, this, [this]() {
