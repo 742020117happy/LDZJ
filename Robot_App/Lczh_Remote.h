@@ -46,7 +46,6 @@ private:
 	QThread *m_Tran_Thread = nullptr;		// 机械臂传输通道线程
 
 	QString m_CameraIP;			// 相机IP
-	int m_LastGain = -1;		// 上次发送的增益值，初始-1确保首次必发
 	QString m_LastPart1;	// 2026-11-05 定稿：一级部件变化仅记录 Info 日志（FINISH 复位）；一级/二级部件/巡检点序号间无校验关系
 	int m_LastCameraOk = -1;	// 2026-10-28 FFF：相机心跳状态去重（CAMERA&OK/ERROR 判定下移业务层，初始-1 确保首报）
 	QString m_Camera_num = "T1";	// 相机编号

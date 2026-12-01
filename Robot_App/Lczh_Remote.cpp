@@ -134,7 +134,6 @@ void c_Lczh_Remote::Start_Scan()
 		QWriteLocker locker(&c_Variable::g_lock);
 		c_Variable::getInstance().g_Work_DB.workState = 2;	// 2026-10-24 CC：直接访问
 	}
-	m_LastGain = -1;
 	// 2026-10-24 T97：g_Work_DB 字段跨线程写，读侧持读锁快照后拼命令
 	QString cmd;
 	QString carType;
@@ -232,7 +231,6 @@ void c_Lczh_Remote::Change_GAIN(QString gain)
 		emit Status(m_Camera_num + "增益值无效：" + gain);
 		return;
 	}
-	m_LastGain = val;
 	{	// 2026-10-24 T86：currentGain 跨线程读，写侧持写锁
 		QWriteLocker locker(&c_Variable::g_lock);
 		c_Variable::getInstance().g_Work_DB.currentGain = val;
@@ -458,7 +456,6 @@ void c_Lczh_Remote::On_CGXi_Message(QByteArray buffer)
 			QWriteLocker locker(&c_Variable::g_lock);
 			c_Variable::getInstance().g_Work_DB.workState = 2;
 		}
-		m_LastGain = -1;
 
 		// 2026-10-24 CC：读侧持锁字段快照（g_Work_DB 跨线程读写，锁外直读 QString 有 COW 引用计数竞争风险）
 		QString sendUnit, carType, wheelsetKind, taskId;
@@ -566,20 +563,15 @@ void c_Lczh_Remote::On_CGXi_Message(QByteArray buffer)
 			wheelsetKind = c_Variable::getInstance().g_Work_DB.wheelsetKind;	// 2026-10-26 协议：PHOTO 第2段
 		}
 
-		if (curGain != m_LastGain) {
-			m_LastGain = curGain;
-			// 2026-10-27 现场：日志补全——增益调整指令（机械臂 CHANG&GAIN 段）
-			c_Log::Info("SCAN", "Cmd", QString("send CHANGE gain=%1").arg(curGain));
-			Send_To_Camera(QString("CHANGE&GAIN&%1&T1").arg(curGain).remove(QRegExp("\\s")));	// 2026-10-27 用户定稿：所有指令均无空格；WW1 收敛；2026-12-01 用户定稿：指令尾部追加 &T1
-			// 2026-10-27 现场定稿：增益调整与图像采集指令间间隔 50ms——
-			// **非阻塞延时**（singleShot 延迟 PHOTO 发送，不嵌套事件循环、不阻塞线程）
-			QTimer::singleShot(50, this, [this]() {
-				Send_Photo_Now();
-			});
-			return;
-		}
-
-		Send_Photo_Now();
+		// 2026-12-01 用户定稿：按采集协议每次 PHOTO 前必发增益调整指令（先增益后采集）——
+		// 原 m_LastGain 去重（增益值不变跳过 CHANGE）致相机增益未生效，去重逻辑已移除
+		c_Log::Info("SCAN", "Cmd", QString("send CHANGE gain=%1").arg(curGain));
+		Send_To_Camera(QString("CHANGE&GAIN&%1&T1").arg(curGain).remove(QRegExp("\\s")));	// 2026-10-27 用户定稿：所有指令均无空格；WW1 收敛；2026-12-01 定稿：&T1 追加+每帧必发
+		// 2026-10-27 现场定稿：增益调整与图像采集指令间间隔 50ms——
+		// **非阻塞延时**（singleShot 延迟 PHOTO 发送，不嵌套事件循环、不阻塞线程）
+		QTimer::singleShot(50, this, [this]() {
+			Send_Photo_Now();
+		});
 	}
 	else if (msg == QLatin1String("PHOTO&FINISH!")) {
 		// 无需额外校验，直接转发；2026-10-27 现场：日志补全——机械臂 FINISH 脚本（轨迹最后一步）→ 采集结束指令
