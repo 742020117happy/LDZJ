@@ -414,6 +414,18 @@ void c_Lczh_Remote::On_Photo_Retry_Timeout()
 }
 
 /*************************************************************************************************************************************************
+**Function:回机械臂完成应答（2026-12-03 用户定稿）
+**  相机 PHOTO&COMPLETE 后：先完成 MySql 图像入队与上传成功（MySql Photo_Uploaded 信号驱动），
+**  再向机械臂回 <COMPLETE><T1>!——机械臂等待应答期间 MySql 上传已闭环。
+**  非巡检路径（无 MySql 上传）由 On_Camera_Feedback 直接调用本槽。
+*************************************************************************************************************************************************/
+void c_Lczh_Remote::Send_Arm_Complete(QString fname)
+{
+	c_Log::Info("SCAN", "Feedback", QString("MySql uploaded name=%1 → send <COMPLETE><T1>! to arm").arg(fname));
+	emit Signal_Tran_Write("<COMPLETE><T1>!");
+}
+
+/*************************************************************************************************************************************************
 **Function:断开所有设备连接
 *************************************************************************************************************************************************/
 void c_Lczh_Remote::Disconnect_Device()
@@ -631,7 +643,6 @@ void c_Lczh_Remote::On_Camera_Feedback(QString msg)
 		if (m_PhotoRetryTimer) { m_PhotoRetryTimer->stop(); }
 		// 2026-10-25 L：采集完成（只记录，不改变转发/计数逻辑）
 		c_Log::Info("SCAN", "Feedback", QString("recv PHOTO&COMPLETE name=%1").arg(m_LastPhotoName));
-		emit Signal_Tran_Write("<COMPLETE><T1>!");
 		// 2026-11-06 用户定稿：只有轮对质检过程中采集的图才上传 MySql——
 		// 非巡检时收到 COMPLETE 不触发上传（不计数、不发 Photo_Completed）
 		if (c_Variable::getInstance().g_Work.Connected) {
@@ -639,12 +650,15 @@ void c_Lczh_Remote::On_Camera_Feedback(QString msg)
 				QWriteLocker locker(&c_Variable::g_lock);
 				c_Variable::getInstance().g_Work_DB.totalImages += 4;
 			}
+			// 2026-12-03 用户定稿：先完成 MySql 图像入队与上传成功，再回 <COMPLETE><T1>! 给机械臂——
+			// Photo_Completed → MySql 插库成功后 Photo_Uploaded → Send_Arm_Complete 回机械臂
 			// 2026-11-06 详细日志：采集完成（经 Status 桥接写入左精扫消息.log）
-			emit Status(m_Camera_num + QString("采集完成：name=%1（转发 COMPLETE，MySql 入队）").arg(m_LastPhotoName));
+			emit Status(m_Camera_num + QString("采集完成：name=%1（MySql 入队，上传成功后回机械臂）").arg(m_LastPhotoName));
 			emit Photo_Completed(m_LastPhotoName);	// 2026-08-19 修复：精确匹配分支补齐 MySQL 入库回调
 		}
 		else {
-			c_Log::Info("SCAN", "Feedback", QString("COMPLETE name=%1 but not inspecting (skip MySql upload)").arg(m_LastPhotoName));
+			c_Log::Info("SCAN", "Feedback", QString("COMPLETE name=%1 but not inspecting (skip MySql, reply arm directly)").arg(m_LastPhotoName));
+			emit Signal_Tran_Write("<COMPLETE><T1>!");	// 2026-12-03：非巡检无 MySql 上传，直接回机械臂
 		}
 	}
 	else if (msg.startsWith(QLatin1String("PHOTO&COMPLETE"))) {
@@ -658,19 +672,19 @@ void c_Lczh_Remote::On_Camera_Feedback(QString msg)
 		m_PhotoPending = false;
 		if (m_PhotoRetryTimer) { m_PhotoRetryTimer->stop(); }
 		c_Log::Info("SCAN", "Feedback", QString("recv PHOTO&COMPLETE* name=%1").arg(m_LastPhotoName));
-		emit Signal_Tran_Write("<COMPLETE><T1>!");
 		// 2026-11-06 用户定稿：非巡检时 COMPLETE 不触发上传（不计数、不发 Photo_Completed）
 		if (c_Variable::getInstance().g_Work.Connected) {
 			{	// 2026-10-24 T86：totalImages 跨线程读，写侧持写锁
 				QWriteLocker locker(&c_Variable::g_lock);
 				c_Variable::getInstance().g_Work_DB.totalImages += 4;
 			}
-			// 2026-11-06 详细日志：采集完成（带后缀变体）
-			emit Status(m_Camera_num + QString("采集完成：name=%1（带后缀 COMPLETE，MySql 入队）").arg(m_LastPhotoName));
+			// 2026-12-03 用户定稿：先完成 MySql 上传成功再回机械臂（同精确分支）
+			emit Status(m_Camera_num + QString("采集完成：name=%1（带后缀 COMPLETE，MySql 入队，上传成功后回机械臂）").arg(m_LastPhotoName));
 			emit Photo_Completed(m_LastPhotoName);
 		}
 		else {
-			c_Log::Info("SCAN", "Feedback", QString("COMPLETE* name=%1 but not inspecting (skip MySql upload)").arg(m_LastPhotoName));
+			c_Log::Info("SCAN", "Feedback", QString("COMPLETE* name=%1 but not inspecting (skip MySql, reply arm directly)").arg(m_LastPhotoName));
+			emit Signal_Tran_Write("<COMPLETE><T1>!");	// 2026-12-03：非巡检无 MySql 上传，直接回机械臂
 		}
 	}
 	else if (msg == QLatin1String("PHOTO&ERROR")) {

@@ -19,7 +19,7 @@
 > - CHANGE：`CHANGE&GAIN&{gain}&T1`（2026-12-01 用户定稿：尾部追加 &T1）
 > - PHOTO：`PHOTO&{carType}{wheelsetKind}&{原始图像名称}`（第2段=车型轮对类型）
 > - 原始图像名称（11 段）：`T1-{yyyyMMdd}-{carType}{wheelsetKind}-{axleType}{wheelsetNo}-{axleNo}-{posId}-{currentProg}-{currentPart1}-{currentPart2}-{currentPointStr}`
-> - 反馈：采集软件发 `PHOTO&COMPLETE` → Robot_App 回机械臂 `<COMPLETE><T1>!`；结束 `PHOTO&FINISH`
+> - 反馈：采集软件发 `PHOTO&COMPLETE` → **先完成 MySql 图像入队与上传成功，再回机械臂 `<COMPLETE><T1>!`**（2026-12-03 用户定稿；非巡检无上传则直接回）；结束 `PHOTO&FINISH`
 > - 采集软件生成文件：`N-{原始图像名称}.tiff/.jpg/.xyz/.png`；目录 `E:\RawImageDisk\PreScan_raw\{sendUnit}\{yyyyMMdd}\{HHmm}\{carType}{wheelsetKind}\{taskId}\`
 > **锁协议新铁律**：QReadWriteLock 非递归，严禁嵌套锁定（§38.6 / §43.9）。
 > **C++ 新铁律**：成员指针必须声明即初始化 = nullptr（C2 教训：未初始化指针致 T25 重入保护误判，偶发闪退最难排查）。

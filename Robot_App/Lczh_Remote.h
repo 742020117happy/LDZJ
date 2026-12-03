@@ -19,6 +19,7 @@ public slots:
 	void Start_Scan();										// 发送START命令至相机
 	void Collector();										// 发送PHOTO命令至相机
 	void Finish_Scan();										// 发送FINISH结束扫描
+	void Send_Arm_Complete(QString fname);					// 2026-12-03 用户定稿：MySql 上传成功后才回机械臂 <COMPLETE><T1>!
 	void Change_GAIN(QString gain);							// 修改相机增益值
 
 signals:

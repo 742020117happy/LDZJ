@@ -1331,6 +1331,9 @@ void c_Robot_App_Widget::MySql_Init()
 
 	QObject::connect(m_Pre_Scan_120, &c_Lczh_Remote::Photo_Completed,
 		m_Sql_Remote, &c_Sql_Remote::On_Photo_Completed);
+	// 2026-12-03 用户定稿：MySql 图像上传成功后才回机械臂 <COMPLETE><T1>!（先上传后应答）
+	QObject::connect(m_Sql_Remote, &c_Sql_Remote::Photo_Uploaded,
+		m_Pre_Scan_120, &c_Lczh_Remote::Send_Arm_Complete);
 
 	// ====== MySQL 状态更新 ======
 	QObject::connect(m_Sql_Remote, &c_Sql_Remote::Connect_Done, this, [this]() {

@@ -11,6 +11,7 @@ public:
 
 signals:
 	void Connect_Done();	// MySQL连接完成信号
+	void Photo_Uploaded(QString fname);	// 2026-12-03：图像插库成功信号（驱动回机械臂 <COMPLETE><T1>!，先上传后应答定稿）
 
 public slots:
 	void init();						// 初始化MySQL

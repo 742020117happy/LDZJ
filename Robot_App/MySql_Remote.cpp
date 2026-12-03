@@ -201,6 +201,7 @@ void c_Sql_Remote::flush_collect_time()
 			c_Log::Warn("DB", "Insert", QString("duplicate ignored name=%1").arg(imagePath));
 			m_imagePathList.removeFirst();
 			m_flushRetryMs = 100;
+			emit Photo_Uploaded(imagePath);	// 2026-12-03：幂等视为上传成功 → 回机械臂
 		}
 		else {
 			emit Status(imagePath + " 数据库更新失败：" + QString(mysql_error(m_conn)));
@@ -213,6 +214,7 @@ void c_Sql_Remote::flush_collect_time()
 		// 2026-11-06 详细日志：插库成功（经 Status 桥接写入左精扫消息.log）
 		emit Status(QString("MySQL 图像上传成功：name=%1 task_id=%2 collection_time=NOW()")
 			.arg(imagePath).arg(taskId));
+		emit Photo_Uploaded(imagePath);	// 2026-12-03 用户定稿：插库成功 → 回机械臂 <COMPLETE><T1>!
 	}
 
 	if (!m_imagePathList.isEmpty()) {
