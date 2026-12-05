@@ -273,13 +273,17 @@ void c_Magic_Map_View::Draw_Nav_Points(QPainter &painter)
 ******************************************************************************/
 void c_Magic_Map_View::Draw_Lidar_Overlay(QPainter &painter)
 {
-	QVector<QPointF> pts;
+	// 2026-12-05 现场修复：优先用底盘官方栅格化激光点（las_gril → laserGridPoints，栅格坐标）——
+	// 与底盘 APP 红色激光点同源、与地图同栅格系，直接栅格→像素绘制保证实时匹配；
+	// laser2d/scan 重建点（世界坐标+航向补偿）作栅格点为空时的回退。
+	QVector<QPointF> gridPts, scanPts;
 	double resolution = 0.05, ox = 0, oy = 0;
 	int gw = 1, gh = 1;
 	{
 		QReadLocker locker(&c_Variable::g_lock);
 		const Magic_ReadData read = c_Variable::getInstance().g_Magic.ReadData;	// 值拷贝快照
-		pts = read.laserScanPoints;
+		gridPts = read.laserGridPoints;
+		scanPts = read.laserScanPoints;
 		resolution = read.resolution;
 		if (qFuzzyIsNull(resolution) || resolution < 0.001) resolution = 0.05;
 		gw = read.gridWidth; gh = read.gridHeight;
@@ -287,18 +291,31 @@ void c_Magic_Map_View::Draw_Lidar_Overlay(QPainter &painter)
 		ox = read.originX; oy = read.originY;
 	}
 	if (gh <= 0) gh = 1;
-	if (pts.isEmpty()) return;
+	if (gridPts.isEmpty() && scanPts.isEmpty()) return;
 
 	painter.save();
 	painter.setPen(Qt::NoPen);
 	painter.setBrush(QColor(255, 40, 40, 190));   // 2026-11-07 红色点云（更醒目，原绿色）
-	for (const QPointF &pt : pts) {
-		// 与 World_To_Pixel 相同变换（内联避免每点加锁）
-		double gx = (pt.x() - ox) / resolution;
-		double gy = (pt.y() - oy) / resolution;
-		double px = gx - (gw / 2.0);
-		double py = (gh - gy) - (gh / 2.0);
-		painter.drawEllipse(QPointF(px, py), 1.5, 1.5);
+
+	if (!gridPts.isEmpty()) {
+		// 栅格坐标 → 像素（与导航点标注同变换：px=gx-gw/2，py=(gh-gy)-gh/2）
+		for (const QPointF &pt : gridPts) {
+			double px = pt.x() - (gw / 2.0);
+			double py = (gh - pt.y()) - (gh / 2.0);
+			if (qAbs(px) > 1e6 || qAbs(py) > 1e6) continue;
+			painter.drawEllipse(QPointF(px, py), 1.5, 1.5);
+		}
+	}
+	else {
+		// 回退：scan 重建点（世界坐标，已含 R332 航向补偿）
+		for (const QPointF &pt : scanPts) {
+			// 与 World_To_Pixel 相同变换（内联避免每点加锁）
+			double gx = (pt.x() - ox) / resolution;
+			double gy = (pt.y() - oy) / resolution;
+			double px = gx - (gw / 2.0);
+			double py = (gh - gy) - (gh / 2.0);
+			painter.drawEllipse(QPointF(px, py), 1.5, 1.5);
+		}
 	}
 	painter.restore();
 }
@@ -372,7 +389,8 @@ void c_Magic_Map_View::Draw_HUD(QPainter &painter)
 		snap_localized = read.localized;
 		snap_worldX = read.worldX;
 		snap_worldY = read.worldY;
-		snap_scanCount = read.laserScanPoints.size();	// 2026-11-06 联合显示：点云数入 HUD（原 LidarView 迁移）
+		snap_scanCount = read.laserGridPoints.size();	// 2026-11-06 联合显示：点云数入 HUD（原 LidarView 迁移）；2026-12-05 以栅格点为主源
+		if (snap_scanCount <= 0) snap_scanCount = read.laserScanPoints.size();	// 栅格点为空时回退 scan 点计数
 	}
 
 

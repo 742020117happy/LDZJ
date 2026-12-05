@@ -162,6 +162,7 @@ void c_Magic_Remote::Poll_Lidar() {
 		return;
 	}
 	Get_Laser2D();	// 4.6.7 2D激光扫描（响应解析后 emit update_RobotStatus → MapView 10Hz 刷新）
+	Get_Laser_Grid();	// 2026-12-05：4.6.8 栅格化激光（APP 红点同源，MapView 与地图匹配的权威点云）
 }
 
 // ======================== 连接管理 ========================
@@ -1366,6 +1367,7 @@ bool c_Magic_Remote::On_Resp_Realtime(const QString &path, const QJsonValue &dat
 				QJsonObject pt = item.toObject();
 				c_Variable::getInstance().g_Magic.ReadData.laserGridPoints.append(QPointF(pt["x"].toDouble(), pt["y"].toDouble()));
 			}
+			emit update_RobotStatus();	// 2026-12-05：栅格点解析完成触发 MapView 刷新（点云与地图实时匹配）
 		}
 		return true;
 	}
