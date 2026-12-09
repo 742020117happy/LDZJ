@@ -80,6 +80,7 @@ private:
 	quint16 m_Last_CO = 0;
 	bool m_EverCameraReady = false;	// 2026-10-27 现场：相机三通道曾就绪标记（未连接不报警，连接后断开才报）
 	bool m_EverAllConnected = false;	// 2026-10-27 现场：底盘/机械臂/IO 曾全部连接标记
+	bool m_ArmPausedByUser = false;	// 2026-12-09 现场：暂停时机械臂确实在运行（已写 89=2）标记——恢复时仅此场景才回写 89=1，防重跑驻留轨迹（P3 重跑现场实锤）
 	int m_Last_Light_Level = -1;	// 2026-10-24 T41：状态灯联动档位（-1 未初始化 0绿 1黄 2红）			// 2026-10-24 重构 T18：上一轮 CO 值（上升沿检测）
 	bool m_Scan = true;				// 系统扫描开关
 	// 2026-10-24 重构 T16：m_UpdatingUI 死成员已移除（仅写无人读）

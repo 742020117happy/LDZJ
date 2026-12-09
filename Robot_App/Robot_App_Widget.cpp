@@ -1412,6 +1412,7 @@ void c_Robot_App_Widget::Server_Init()
 		Write_Work_List("WEB->取消任务");
 		// 2026-11-04 用户定稿：取消立即停止退出+机器人停止运行——
 		// 停底盘（Stop_Task 终止导航）+ 停机械臂（89=3）+ 打断 Work 等待（Cancel_Task_Cmd 复位门控）
+		m_ArmPausedByUser = false;	// 2026-12-09：取消复位暂停标记（防后续 Resume 盲发 89=1）
 		c_Variable::getInstance().g_CGXi.Transfer.target_program_operation = 3;
 		QMetaObject::invokeMethod(m_CGXi_Remote, "Set_HoldingRegisters_89", Qt::QueuedConnection);
 		QMetaObject::invokeMethod(m_Magic_Remote, "Stop_Task", Qt::QueuedConnection);
@@ -1421,9 +1422,19 @@ void c_Robot_App_Widget::Server_Init()
 	});
 	QObject::connect(m_Server_Remote, &c_Server_Remote::Pause_Task_Cmd, this, [this]() {
 		Write_Work_List("WEB->暂停");
-		// 2026-11-04 用户定稿：暂停=停机械臂（89=2）+ 暂停底盘任务
-		c_Variable::getInstance().g_CGXi.Transfer.target_program_operation = 2;
-		QMetaObject::invokeMethod(m_CGXi_Remote, "Set_HoldingRegisters_89", Qt::QueuedConnection);
+		// 2026-12-09 现场修复：暂停仅当机械臂运行中才写 89=2——机械臂空闲时（走行/寻路中）
+		// 寄存器 88 驻留上一轨迹，盲写 89=2/1 会在恢复时重跑已完成点程序（P3 重跑现场实锤）
+		bool armRunning = false;
+		{
+			QReadLocker locker(&c_Variable::g_lock);
+			armRunning = (c_Variable::getInstance().g_CGXi.data.robot_moving != 0);
+		}
+		m_ArmPausedByUser = armRunning;
+		if (armRunning) {
+			// 2026-11-04 用户定稿：暂停=停机械臂（89=2）+ 暂停底盘任务
+			c_Variable::getInstance().g_CGXi.Transfer.target_program_operation = 2;
+			QMetaObject::invokeMethod(m_CGXi_Remote, "Set_HoldingRegisters_89", Qt::QueuedConnection);
+		}
 		QMetaObject::invokeMethod(m_Magic_Remote, "Pause_Task", Qt::QueuedConnection);
 		// 2026-10-24 重构 T05：补 workState 转移（原只写寄存器，Resume 被状态矩阵永久拒绝）
 		{	// 2026-10-25 GG2：WEB 指令运行期写 workState 补写锁（Server 线程读侧持读锁）
@@ -1433,9 +1444,14 @@ void c_Robot_App_Widget::Server_Init()
 	});
 	QObject::connect(m_Server_Remote, &c_Server_Remote::Resume_Task_Cmd, this, [this]() {
 		Write_Work_List("WEB->暂停复位");
-		// 2026-11-04 用户定稿：恢复=恢复机械臂（89=1）+ 恢复底盘任务
-		c_Variable::getInstance().g_CGXi.Transfer.target_program_operation = 1;
-		QMetaObject::invokeMethod(m_CGXi_Remote, "Set_HoldingRegisters_89", Qt::QueuedConnection);
+		// 2026-12-09 现场修复：仅当暂停时机械臂确实运行中（已写 89=2）才回写 89=1 恢复——
+		// 机械臂空闲场景（走行/寻路中暂停）跳过，防 89=1 重跑寄存器 88 驻留的上一轨迹（P3 重跑现场实锤）
+		if (m_ArmPausedByUser) {
+			m_ArmPausedByUser = false;
+			// 2026-11-04 用户定稿：恢复=恢复机械臂（89=1）+ 恢复底盘任务
+			c_Variable::getInstance().g_CGXi.Transfer.target_program_operation = 1;
+			QMetaObject::invokeMethod(m_CGXi_Remote, "Set_HoldingRegisters_89", Qt::QueuedConnection);
+		}
 		QMetaObject::invokeMethod(m_Magic_Remote, "Resume_Task", Qt::QueuedConnection);
 		// 2026-10-24 重构 T05：补 workState 转移（恢复采集）
 		{	// 2026-10-25 GG2：WEB 指令运行期写 workState 补写锁（Server 线程读侧持读锁）
@@ -1445,6 +1461,7 @@ void c_Robot_App_Widget::Server_Init()
 	});
 	QObject::connect(m_Server_Remote, &c_Server_Remote::Emergency_Stop_Cmd, this, [=]() {
 		Write_Work_List("WEB->软急停");
+		m_ArmPausedByUser = false;	// 2026-12-09：急停复位暂停标记
 		c_Variable::getInstance().g_CGXi.Transfer.target_program_operation = 3;
 		QMetaObject::invokeMethod(m_CGXi_Remote, "Set_HoldingRegisters_89", Qt::QueuedConnection);
 	});
@@ -2210,8 +2227,17 @@ void c_Robot_App_Widget::Work_Button()
 
 	// 2026-10-24 T30：Work 按钮接线（Pause/Resume/Stop/Home 与 WEB 控制命令同语义）
 	QObject::connect(ui->Work_Btn_Pause, &QPushButton::clicked, this, [this]() {
-		c_Variable::getInstance().g_CGXi.Transfer.target_program_operation = 2;
-		QMetaObject::invokeMethod(m_CGXi_Remote, "Set_HoldingRegisters_89", Qt::QueuedConnection);
+		// 2026-12-09 现场修复：同 WEB 暂停——机械臂运行中才写 89=2（空闲时防恢复重跑驻留轨迹）
+		bool armRunning = false;
+		{
+			QReadLocker locker(&c_Variable::g_lock);
+			armRunning = (c_Variable::getInstance().g_CGXi.data.robot_moving != 0);
+		}
+		m_ArmPausedByUser = armRunning;
+		if (armRunning) {
+			c_Variable::getInstance().g_CGXi.Transfer.target_program_operation = 2;
+			QMetaObject::invokeMethod(m_CGXi_Remote, "Set_HoldingRegisters_89", Qt::QueuedConnection);
+		}
 		{	// 2026-10-25 GG2：本地按钮运行期写 workState 补写锁（Server 线程读侧持读锁）
 			QWriteLocker locker(&c_Variable::g_lock);
 			c_Variable::getInstance().g_Work_DB.workState = 3;
@@ -2219,8 +2245,12 @@ void c_Robot_App_Widget::Work_Button()
 		Write_Work_List("本地->暂停");
 	});
 	QObject::connect(ui->Work_Btn_Resume, &QPushButton::clicked, this, [this]() {
-		c_Variable::getInstance().g_CGXi.Transfer.target_program_operation = 1;
-		QMetaObject::invokeMethod(m_CGXi_Remote, "Set_HoldingRegisters_89", Qt::QueuedConnection);
+		// 2026-12-09 现场修复：同 WEB 恢复——仅暂停时机械臂确实运行中才回写 89=1
+		if (m_ArmPausedByUser) {
+			m_ArmPausedByUser = false;
+			c_Variable::getInstance().g_CGXi.Transfer.target_program_operation = 1;
+			QMetaObject::invokeMethod(m_CGXi_Remote, "Set_HoldingRegisters_89", Qt::QueuedConnection);
+		}
 		{	// 2026-10-25 GG2：本地按钮运行期写 workState 补写锁（Server 线程读侧持读锁）
 			QWriteLocker locker(&c_Variable::g_lock);
 			c_Variable::getInstance().g_Work_DB.workState = 2;
@@ -2228,6 +2258,7 @@ void c_Robot_App_Widget::Work_Button()
 		Write_Work_List("本地->恢复");
 	});
 	QObject::connect(ui->Work_Btn_Stop, &QPushButton::clicked, this, [this]() {
+		m_ArmPausedByUser = false;	// 2026-12-09：停止复位暂停标记
 		c_Variable::getInstance().g_CGXi.Transfer.target_program_operation = 3;
 		QMetaObject::invokeMethod(m_CGXi_Remote, "Set_HoldingRegisters_89", Qt::QueuedConnection);
 		QMetaObject::invokeMethod(m_Magic_Remote, "Stop_Task", Qt::QueuedConnection);
