@@ -646,6 +646,8 @@ void c_Magic_Remote::Rename_Task_Queue(QString map_name, QString old_name, QStri
 /** @brief 4.5.1 自主回充 | POST /cmd/recharge | Body: map_name, point_name */
 void c_Magic_Remote::Start_Recharge(QString map_name, QString point_name) {
 	// 4.5.1 自主回充
+	// 2026-12-10 现场修复：充电点缺省兜底 P0（原空值/charge_point 致底盘找不到充电点回充失败）
+	if (point_name.trimmed().isEmpty()) { point_name = "P0"; }
 	// 2026-10-25 L：回充请求（只记录，地图/充电点名允许打印）
 	c_Log::Info("CHASSIS", "Charge", QString("start map=%1 point=%2").arg(map_name).arg(point_name));
 	QJsonObject b; b.insert("map_name", map_name); b.insert("point_name", point_name);

@@ -299,7 +299,7 @@ struct Magic_WriteData {
 	double moveTarget = 1.0;
 
 	// ---------- 充电 ----------
-	QString chargePointName = "charge_point";
+	QString chargePointName = "P0";	// 2026-12-10 现场修复：默认充电点 P0（原 "charge_point" 地图中不存在致回充失败）
 
 	// ---------- 地图操作 ----------
 	QString newMapName;             // 新建/重命名地图名称
